@@ -253,6 +253,36 @@ gitconfig() {
   fi; # cheatsheet
 
 
+  # Stable version releases: prefill an annotated tag's editor from HEAD.
+  for release in patch minor major; do
+    if ! git config --global "alias.${release}-release" >/dev/null 2>&1; then
+      git config --global "alias.${release}-release" "!release() {
+      if [ \"\$#\" -ne 0 ]; then echo 'Usage: git ${release}-release' >&2; return 1; fi;
+      git fetch origin --tags || return;
+      latest=\$(git tag --list --sort=-version:refname | grep -E '^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\$' | head -n 1);
+      version=\${latest:-v0.0.0}; version=\${version#v};
+      major=\${version%%.*}; remainder=\${version#*.}; minor=\${remainder%%.*}; patch=\${version##*.};
+      case '$release' in
+        major) major=\$((major + 1)); minor=0; patch=0 ;;
+        minor) minor=\$((minor + 1)); patch=0 ;;
+        patch) patch=\$((patch + 1)) ;;
+      esac;
+      tag=\"v\$major.\$minor.\$patch\";
+      message=\$(git log -1 --format=%B) || return;
+      git tag -a \"\$tag\" --edit -m \"\$message\" || return;
+      if [ -z \"\$(git for-each-ref --format='%(contents:subject)' \"refs/tags/\$tag\")\" ]; then
+        git tag -d \"\$tag\";
+        echo 'Release message is required; nothing pushed.' >&2; return 1;
+      fi;
+      git push origin \"refs/tags/\$tag\";
+      }; release" || return
+      echo "alias ${release}-release ✓"
+    else
+      echo "alias ${release}-release already defined"
+    fi
+  done
+
+
   #~~~ convenience ~~~#
   printf "\n#~~~ convenience ~~~#\n"
 
